@@ -1,0 +1,32 @@
+# Credenciales y configuración local (nunca subir)
+.env
+.env.*
+!.env.example
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Datos exportados de SYGADE (información sensible de deuda)
+*.csv
+*.xlsx
+*.dmp
+data/
+
+# Logs
+*.log
+
+# Editores y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
