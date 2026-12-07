@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deuda pública de Guinea Ecuatorial · SYGADE</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f2f4f2;--card:#fff;--ink:#14231b;--mut:#5d6b63;--line:#d9dfdb;--g:#0a7a3d;--b:#1f5fa8;--r:#c8312b;--y:#c99a1c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1713;--card:#17211c;--ink:#e8efe9;--mut:#93a39a;--line:#2a3830;--g:#3fbf7a;--b:#5b9be0;--r:#ef6b64;--y:#e2b84a;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Public Sans",system-ui,sans-serif}
+header{border-top:6px solid var(--g);background:var(--card);border-bottom:1px solid var(--line);padding:20px clamp(16px,4vw,48px)}
+h1{margin:0;font-size:clamp(22px,3vw,32px);letter-spacing:-.02em}header p{margin:4px 0 0;color:var(--mut);max-width:70ch}
+main{padding:20px clamp(16px,4vw,48px);display:grid;gap:18px;max-width:1500px;margin:auto}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+select,input,button{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+input[type=number]{width:90px}button{cursor:pointer;background:var(--g);color:#fff;border-color:var(--g)}button.sec{background:var(--card);color:var(--ink);border-color:var(--line)}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--g);border-radius:6px;padding:14px}
+.kpi:nth-child(2){border-left-color:var(--b)}.kpi:nth-child(3){border-left-color:var(--y)}.kpi:nth-child(4){border-left-color:var(--r)}
+.kpi b{display:block;font-size:28px;letter-spacing:-.02em}.kpi span{color:var(--mut);font-size:13px}
+.note{background:var(--card);border:1px dashed var(--y);border-radius:6px;padding:10px 14px;color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px}.card h2{margin:0 0 8px;font-size:15px}
+.card canvas{max-height:280px}.wide{grid-column:1/-1}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{cursor:pointer;color:var(--mut);position:sticky;top:0;background:var(--card)}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.pg{display:flex;gap:8px;align-items:center;margin-top:10px;color:var(--mut)}
+</style></head><body>
+<header><h1>Deuda pública de Guinea Ecuatorial</h1>
+<p>Préstamos y valores de deuda registrados en SYGADE (DMFAS 6). Los montos son los contratados, no el saldo vivo.</p></header>
+<main>
+<section class="filters" aria-label="Filtros">
+<label>Origen<select id="origen"></select></label><label>Tipo<select id="tipo"></select></label>
+<label>Moneda<select id="moneda"></select></label><label>Estado<select id="estado"></select></label>
+<label>Firma desde<input type="number" id="desde"></label><label>hasta<input type="number" id="hasta"></label>
+<label>Buscar<input id="q" placeholder="Nombre, nº o referencia"></label>
+<button id="reset" class="sec">Limpiar</button><a id="exp"><button class="sec" type="button">Exportar CSV</button></a></section>
+<section class="kpis" id="kpis"></section><div class="note" id="note" hidden></div>
+<section class="grid">
+<div class="card"><h2>Monto por moneda (en su moneda de origen)</h2><canvas id="c1"></canvas></div>
+<div class="card"><h2>Operaciones firmadas por año</h2><canvas id="c2"></canvas></div>
+<div class="card"><h2>Monto contratado por origen (XAF)</h2><canvas id="c3"></canvas></div>
+<div class="card"><h2>Monto contratado por tipo de acreedor (XAF)</h2><canvas id="c4"></canvas></div>
+<div class="card"><h2>Monto contratado por año de firma (XAF)</h2><canvas id="c5"></canvas></div>
+<div class="card"><h2>Operaciones por estado</h2><canvas id="c6"></canvas></div>
+<div class="card"><h2>Operaciones por nivel de concesionalidad</h2><canvas id="c7"></canvas></div>
+<div class="card"><h2>Vencimientos finales por año (valores de deuda)</h2><canvas id="c8"></canvas></div>
+<div class="card wide"><h2>10 mayores operaciones (XAF)</h2><canvas id="c9"></canvas></div>
+<div class="card wide"><h2>Detalle de operaciones</h2><div class="tw"><table><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="pg"><button class="sec" id="prev">Anterior</button><span id="pi"></span><button class="sec" id="next">Siguiente</button></div></div>
+</section></main>
+<script>
+const $=s=>document.querySelector(s),nf=new Intl.NumberFormat('es-ES',{maximumFractionDigits:0}),cf=new Intl.NumberFormat('es-ES',{notation:'compact',maximumFractionDigits:1});
+const F=['origen','tipo','moneda','estado','desde','hasta','q'],PAL=['#0a7a3d','#1f5fa8','#c99a1c','#c8312b','#6b4fa0','#2a9d8f','#8a8f94','#d17a22','#3f7d20'];
+const COLS=[['lo_no','Nº'],['nombre','Nombre'],['ref','Referencia'],['monto','Monto'],['moneda','Moneda'],['xaf','Equiv. XAF'],['firma','Firma'],['venc','Vencimiento'],['estado','Estado'],['tipo','Tipo'],['origen','Origen'],['acreedor','Acreedor']];
+let ch={},rows=[],S={k:'firma',d:-1},P=0,ready=false;const PS=25;
+Chart.defaults.color=getComputedStyle(document.body).getPropertyValue('--mut');Chart.defaults.font.family='"Public Sans",sans-serif';
+function mk(id,type,l,d,t){ch[id]?.destroy();const dn=type==='doughnut';ch[id]=new Chart($('#'+id),{type:type==='hbar'?'bar':type,data:{labels:l,datasets:[{label:t,data:d,backgroundColor:dn?PAL:PAL[0],borderWidth:0}]},options:{indexAxis:type==='hbar'?'y':'x',plugins:{legend:{display:dn,position:'bottom'},tooltip:{callbacks:{label:c=>' '+nf.format(c.raw)}}},scales:dn?{}:{[type==='hbar'?'x':'y']:{ticks:{callback:v=>cf.format(v)}}}}});}
+async function load(){const p=new URLSearchParams();F.forEach(k=>{const v=$('#'+k).value;if(v)p.set(k,v)});
+ $('#exp').href='/api/export.csv?'+p;const res=await fetch('/api/data?'+p),d=await res.json();if(!res.ok){$('#note').hidden=false;$('#note').textContent='No se pudo leer SYGADE: '+d.error;return}
+ if(!ready){ready=true;[['origen','Todos'],['tipo','Todos'],['moneda','Todas'],['estado','Todos']].forEach(([k,t])=>$('#'+k).innerHTML=`<option value="">${t}</option>`+d.opciones[k].map(o=>`<option>${o}</option>`).join(''));$('#desde').placeholder=d.opciones.anios[0];$('#hasta').placeholder=d.opciones.anios[1];}
+ const k=d.kpi;$('#kpis').innerHTML=[['Operaciones',nf.format(k.n),'en el filtro actual'],['Préstamos',nf.format(k.prestamos),'tipo 1'],['Valores de deuda',nf.format(k.valores),'tipo 2'],['Monto contratado (XAF)',cf.format(k.xaf),nf.format(k.xaf)+' XAF'],['Mayor operación (XAF)',cf.format(k.mayor),'monto contratado'],['Última firma',k.ultima||'—','fecha más reciente']].map(([a,b,c])=>`<div class="kpi"><span>${a}</span><b>${b}</b><span>${c}</span></div>`).join('');
+ $('#note').hidden=!k.sin_tasa.length;$('#note').textContent=k.sin_tasa.length?`Sin tipo de cambio para ${k.sin_tasa.join(', ')}: no suman en el total en XAF. Defínelos en RATES_XAF.`:'';
+ mk('c1','bar',d.moneda.map(x=>x.k),d.moneda.map(x=>x.total),'Monto');mk('c2','bar',d.anio.map(x=>x.k),d.anio.map(x=>x.n),'Operaciones');
+ mk('c3','doughnut',d.origen.map(x=>x.k),d.origen.map(x=>x.xaf),'XAF');mk('c4','hbar',d.acreedor.map(x=>x.k),d.acreedor.map(x=>x.xaf),'XAF');
+ mk('c5','bar',d.anio.map(x=>x.k),d.anio.map(x=>x.xaf),'XAF');mk('c6','doughnut',d.estado.map(x=>x.k),d.estado.map(x=>x.n),'Operaciones');mk('c7','hbar',d.concesion.map(x=>x.k),d.concesion.map(x=>x.n),'Operaciones');mk('c8','bar',d.venc.map(x=>x.k),d.venc.map(x=>x.n),'Vencimientos');mk('c9','hbar',d.top.map(x=>x.k),d.top.map(x=>x.xaf),'XAF');
+ rows=d.rows;P=0;table();}
+function table(){const r=[...rows].sort((a,b)=>{const x=a[S.k],y=b[S.k];return(x==null)-(y==null)||(x>y?1:x<y?-1:0)*S.d});
+ $('#th').innerHTML=COLS.map(([k,t])=>`<th data-k="${k}">${t}${S.k===k?(S.d>0?' ▲':' ▼'):''}</th>`).join('');
+ $('#tb').innerHTML=r.slice(P*PS,P*PS+PS).map(o=>'<tr>'+COLS.map(([k])=>`<td class="${['monto','xaf'].includes(k)?'n':''}">${o[k]==null?'':['monto','xaf'].includes(k)?nf.format(o[k]):o[k]}</td>`).join('')+'</tr>').join('');
+ const m=Math.max(1,Math.ceil(r.length/PS));$('#pi').textContent=`Página ${P+1} de ${m} · ${r.length} registros`;$('#prev').disabled=P<=0;$('#next').disabled=P>=m-1;}
+$('#th').onclick=e=>{const k=e.target.dataset.k;if(!k)return;S={k,d:S.k===k?-S.d:1};table()};
+$('#prev').onclick=()=>{P--;table()};$('#next').onclick=()=>{P++;table()};
+let t;F.forEach(k=>$('#'+k).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(load,250)}));
+$('#reset').onclick=()=>{F.forEach(k=>$('#'+k).value='');load()};load();
+</script></body></html>

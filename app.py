@@ -1,5 +1,6 @@
 """Dashboard de deuda SYGADE (DMFAS). Solo lectura sobre DMFAS.LOANS."""
 import os, json, time
+from werkzeug.exceptions import HTTPException
 import pandas as pd
 try:
     from dotenv import load_dotenv
@@ -43,6 +44,8 @@ def load():
     df["AMT"] = pd.to_numeric(df.AMT, errors="coerce")
     for c in ["D_SIGN","D_EFF","D_DRAW_LIM","D_FINAL_MATURITY"]:
         df[c] = pd.to_datetime(df[c], errors="coerce")
+    for c in ["CD_LO_STATUS","CD_DEBT_TYPE","CD_DEBT_SOURCE","CD_CREDITOR_TYPE","CD_LENDER_CAT","CD_CONCESSIONALITY"]:
+        df[c] = pd.to_numeric(df[c], errors="coerce")
     df["ANIO"] = df.D_SIGN.dt.year
     df["XAF"] = df.AMT * df.CU_BASE.map(RATES)
     df["tipo"] = lab("tipo", df.CD_DEBT_TYPE, "Tipo")
@@ -78,13 +81,18 @@ def auth():
 
 @app.errorhandler(Exception)
 def fail(e):
+    if isinstance(e, HTTPException):
+        return e
     if request.path.startswith("/api/"):
         return jsonify(error=str(e)), 502
     raise e
 
 @app.get("/")
 def index():
-    return send_from_directory(app.static_folder, "index.html")
+    for d in (app.static_folder, B):
+        if os.path.exists(os.path.join(d, "index.html")):
+            return send_from_directory(d, "index.html")
+    return "Falta index.html: colócalo en la carpeta static/ junto a app.py", 404
 
 @app.get("/api/data")
 def data():
@@ -96,13 +104,19 @@ def data():
     rows = rows.rename(columns={"LO_NO":"lo_no","NAME":"nombre","CRED_REF":"ref","AMT":"monto","CU_BASE":"moneda","XAF":"xaf"})
     rows = rows[["lo_no","nombre","ref","monto","moneda","xaf","firma","venc","estado","tipo","origen","acreedor"]]
     rows = rows.astype(object).where(rows.notna(), None)
+    venc = df.dropna(subset=["D_FINAL_MATURITY"]).groupby(df.D_FINAL_MATURITY.dt.year).agg(n=("LO_NO","count")).reset_index()
+    top = df.dropna(subset=["XAF"]).nlargest(10, "XAF")
     sin_tasa = sorted(set(df.CU_BASE[df.XAF.isna()]))
     return jsonify(
         kpi={"n": len(df), "prestamos": int((df.CD_DEBT_TYPE == 1).sum()), "valores": int((df.CD_DEBT_TYPE == 2).sum()),
-             "xaf": float(df.XAF.sum()), "sin_tasa": sin_tasa},
+             "xaf": float(df.XAF.sum()), "sin_tasa": sin_tasa,
+             "ultima": df.D_SIGN.max().strftime("%Y-%m-%d") if df.D_SIGN.notna().any() else None,
+             "mayor": float(df.XAF.max()) if df.XAF.notna().any() else 0},
         moneda=[{"k": r.CU_BASE, "n": int(r.n), "total": float(r.total)} for r in mon.itertuples()],
         anio=[{"k": int(r.ANIO), "n": int(r.n), "xaf": float(r.xaf)} for r in anio.itertuples()],
-        origen=grp(df, "origen"), acreedor=grp(df, "acreedor"), estado=grp(df, "estado"),
+        origen=grp(df, "origen"), acreedor=grp(df, "acreedor"), estado=grp(df, "estado"), concesion=grp(df, "concesionalidad"),
+        venc=[{"k": int(r[0]), "n": int(r[1])} for r in venc.itertuples(index=False)],
+        top=[{"k": f"{r.LO_NO} {str(r.NAME)[:28]}", "xaf": float(r.XAF)} for r in top.itertuples()],
         opciones={"origen": sorted(full.origen.unique()), "tipo": sorted(full.tipo.unique()),
                   "moneda": sorted(full.CU_BASE.unique()), "estado": sorted(full.estado.unique()),
                   "anios": [int(full.ANIO.min()), int(full.ANIO.max())]},
